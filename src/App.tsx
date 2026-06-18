@@ -1,0 +1,237 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Columns2, Grid2X2, Maximize2, Plus, SquareTerminal } from 'lucide-react';
+import { Sidebar } from './components/Sidebar';
+import { TerminalGrid } from './components/TerminalGrid';
+import type { LayoutMode, ResizeState, StartupSettings, TerminalDataPayload, TerminalSession } from './types';
+
+const DEFAULT_RESIZE: ResizeState = {
+  colSplit: 50,
+  rowSplit: 50
+};
+
+const STARTUP_SETTINGS_KEY = 'multiterminal.startupSettings';
+const DEFAULT_STARTUP_SETTINGS: StartupSettings = {
+  shell: 'powershell',
+  command: '',
+  terminalCount: 1
+};
+
+function readStartupSettings(): StartupSettings {
+  try {
+    const saved = window.localStorage.getItem(STARTUP_SETTINGS_KEY);
+    if (!saved) {
+      return DEFAULT_STARTUP_SETTINGS;
+    }
+
+    const parsed = JSON.parse(saved) as Partial<StartupSettings>;
+    return {
+      shell: parsed.shell || DEFAULT_STARTUP_SETTINGS.shell,
+      command: parsed.command || '',
+      terminalCount: Math.min(4, Math.max(0, Number(parsed.terminalCount ?? 1)))
+    };
+  } catch {
+    return DEFAULT_STARTUP_SETTINGS;
+  }
+}
+
+export function App() {
+  const [startupSettings, setStartupSettings] = useState<StartupSettings>(() => readStartupSettings());
+  const [launchAtLogin, setLaunchAtLogin] = useState(false);
+  const [sessions, setSessions] = useState<TerminalSession[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [layout, setLayout] = useState<LayoutMode>(4);
+  const [resize, setResize] = useState<ResizeState>(DEFAULT_RESIZE);
+  const [buffers, setBuffers] = useState<Record<string, string>>({});
+
+  const upsertSession = useCallback((session: TerminalSession) => {
+    setSessions((current) => {
+      const exists = current.some((item) => item.id === session.id);
+      if (exists) {
+        return current.map((item) => (item.id === session.id ? session : item));
+      }
+
+      return [...current, session];
+    });
+  }, []);
+
+  useEffect(() => {
+    window.localStorage.setItem(STARTUP_SETTINGS_KEY, JSON.stringify(startupSettings));
+  }, [startupSettings]);
+
+  useEffect(() => {
+    let mounted = true;
+
+    window.terminalAPI.getLaunchAtLogin().then((enabled) => {
+      if (mounted) {
+        setLaunchAtLogin(enabled);
+      }
+    });
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const changeLaunchAtLogin = useCallback(async (enabled: boolean) => {
+    setLaunchAtLogin(enabled);
+    const confirmed = await window.terminalAPI.setLaunchAtLogin(enabled);
+    setLaunchAtLogin(confirmed);
+  }, []);
+
+  const createSession = useCallback(async () => {
+    const session = await window.terminalAPI.createTerminal({
+      shell: startupSettings.shell,
+      initialCommand: startupSettings.command
+    });
+    upsertSession(session);
+    setActiveId(session.id);
+  }, [startupSettings.command, startupSettings.shell, upsertSession]);
+
+  useEffect(() => {
+    let mounted = true;
+
+    window.terminalAPI.listTerminals().then(async (existing) => {
+      if (!mounted) {
+        return;
+      }
+
+      if (existing.length > 0) {
+        setSessions(existing);
+        setActiveId(existing[0].id);
+        return;
+      }
+
+      const requestedCount = startupSettings.terminalCount;
+      if (requestedCount === 0) {
+        setSessions([]);
+        setActiveId(null);
+        return;
+      }
+
+      const createdSessions: TerminalSession[] = [];
+      for (let index = 0; index < requestedCount; index += 1) {
+        const session = await window.terminalAPI.createTerminal({
+          shell: startupSettings.shell,
+          initialCommand: startupSettings.command
+        });
+        createdSessions.push(session);
+      }
+
+      if (mounted) {
+        setSessions(createdSessions);
+        setActiveId(createdSessions[0]?.id || null);
+      }
+    });
+
+    const cleanupCreated = window.terminalAPI.onCreated(upsertSession);
+    const cleanupExit = window.terminalAPI.onExit(upsertSession);
+    const cleanupData = window.terminalAPI.onData((payload: TerminalDataPayload) => {
+      setBuffers((current) => {
+        const next = `${current[payload.id] || ''}${payload.data}`;
+        return {
+          ...current,
+          [payload.id]: next.length > 200000 ? next.slice(-200000) : next
+        };
+      });
+    });
+
+    return () => {
+      mounted = false;
+      cleanupCreated();
+      cleanupExit();
+      cleanupData();
+    };
+  }, []);
+
+  const closeSession = useCallback(
+    async (id: string) => {
+      await window.terminalAPI.killTerminal(id);
+      setSessions((current) => current.filter((session) => session.id !== id));
+      setBuffers((current) => {
+        const next = { ...current };
+        delete next[id];
+        return next;
+      });
+
+      if (activeId === id) {
+        setActiveId((current) => {
+          if (current !== id) {
+            return current;
+          }
+
+          const remaining = sessions.filter((session) => session.id !== id);
+          return remaining[0]?.id || null;
+        });
+      }
+    },
+    [activeId, sessions]
+  );
+
+  const visibleSessions = useMemo(() => {
+    if (sessions.length === 0) {
+      return [];
+    }
+
+    const active = sessions.find((session) => session.id === activeId) || sessions[0];
+    const others = sessions.filter((session) => session.id !== active.id);
+    return [active, ...others].slice(0, layout);
+  }, [activeId, layout, sessions]);
+
+  const runningCount = sessions.filter((session) => session.status === 'running').length;
+
+  return (
+    <div className="app-shell">
+      <Sidebar
+        sessions={sessions}
+        activeId={activeId}
+        runningCount={runningCount}
+        startupSettings={startupSettings}
+        launchAtLogin={launchAtLogin}
+        onChangeStartupSettings={setStartupSettings}
+        onChangeLaunchAtLogin={changeLaunchAtLogin}
+        onCreate={createSession}
+        onFocus={setActiveId}
+        onClose={closeSession}
+      />
+
+      <main className="workspace">
+        <header className="workspace-toolbar">
+          <div className="workspace-title">
+            <SquareTerminal size={20} />
+            <div>
+              <strong>MultiTerminal</strong>
+              <span>{runningCount} process actif{runningCount > 1 ? 's' : ''}</span>
+            </div>
+          </div>
+
+          <div className="toolbar-actions" aria-label="Disposition">
+            <button className={layout === 1 ? 'is-selected' : ''} onClick={() => setLayout(1)} title="Focus">
+              <Maximize2 size={17} />
+            </button>
+            <button className={layout === 2 ? 'is-selected' : ''} onClick={() => setLayout(2)} title="Deux panneaux">
+              <Columns2 size={17} />
+            </button>
+            <button className={layout === 4 ? 'is-selected' : ''} onClick={() => setLayout(4)} title="Quatre panneaux">
+              <Grid2X2 size={17} />
+            </button>
+            <button className="primary-action" onClick={createSession}>
+              <Plus size={17} />
+              Nouveau
+            </button>
+          </div>
+        </header>
+
+        <TerminalGrid
+          sessions={visibleSessions}
+          activeId={activeId}
+          layout={layout}
+          resize={resize}
+          buffers={buffers}
+          onResize={setResize}
+          onFocus={setActiveId}
+          onCreate={createSession}
+        />
+      </main>
+    </div>
+  );
+}
