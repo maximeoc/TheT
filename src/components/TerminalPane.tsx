@@ -58,6 +58,40 @@ export function TerminalPane({ session, buffer, isActive, onFocus }: TerminalPan
     terminal.open(hostRef.current);
     terminal.write(initialBufferRef.current);
     terminal.onData((data) => window.terminalAPI.write(session.id, data));
+    terminal.attachCustomKeyEventHandler((event) => {
+      if (event.type !== 'keydown') {
+        return true;
+      }
+
+      if (event.ctrlKey && event.key === 'Tab') {
+        window.dispatchEvent(
+          new CustomEvent('terminal-switch', {
+            detail: { direction: event.shiftKey ? -1 : 1 }
+          })
+        );
+        return false;
+      }
+
+      if (event.ctrlKey && (event.key === 'PageDown' || event.key === 'PageUp')) {
+        window.dispatchEvent(
+          new CustomEvent('terminal-switch', {
+            detail: { direction: event.key === 'PageUp' ? -1 : 1 }
+          })
+        );
+        return false;
+      }
+
+      if (event.altKey && /^[1-9]$/.test(event.key)) {
+        window.dispatchEvent(
+          new CustomEvent('terminal-switch', {
+            detail: { index: Number(event.key) - 1 }
+          })
+        );
+        return false;
+      }
+
+      return true;
+    });
 
     const fit = () => {
       try {

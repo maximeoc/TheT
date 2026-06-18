@@ -380,6 +380,13 @@ button {
   padding: 0 12px;
 }
 
+.toolbar-actions button:disabled {
+  color: #697386;
+  background: #171c25;
+  border-color: #28303d;
+  cursor: not-allowed;
+}
+
 .toolbar-actions .primary-action {
   color: #071008;
   background: #9be27d;

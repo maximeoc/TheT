@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Columns2, Grid2X2, Maximize2, Plus, SquareTerminal } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Columns2, Grid2X2, Maximize2, Plus, SquareTerminal } from 'lucide-react';
 import { Sidebar } from './components/Sidebar';
 import { TerminalGrid } from './components/TerminalGrid';
 import type { LayoutMode, ResizeState, StartupSettings, TerminalDataPayload, TerminalSession } from './types';
@@ -14,6 +14,11 @@ const DEFAULT_STARTUP_SETTINGS: StartupSettings = {
   shell: 'powershell',
   command: '',
   terminalCount: 1
+};
+
+type TerminalSwitchDetail = {
+  direction?: number;
+  index?: number;
 };
 
 function readStartupSettings(): StartupSettings {
@@ -77,6 +82,65 @@ export function App() {
     const confirmed = await window.terminalAPI.setLaunchAtLogin(enabled);
     setLaunchAtLogin(confirmed);
   }, []);
+
+  const focusSessionByOffset = useCallback(
+    (offset: number) => {
+      setActiveId((current) => {
+        if (sessions.length === 0) {
+          return null;
+        }
+
+        const currentIndex = sessions.findIndex((session) => session.id === current);
+        const baseIndex = currentIndex >= 0 ? currentIndex : 0;
+        const nextIndex = (baseIndex + offset + sessions.length) % sessions.length;
+        return sessions[nextIndex].id;
+      });
+    },
+    [sessions]
+  );
+
+  const focusSessionByIndex = useCallback(
+    (index: number) => {
+      const session = sessions[index];
+      if (session) {
+        setActiveId(session.id);
+      }
+    },
+    [sessions]
+  );
+
+  useEffect(() => {
+    const onTerminalSwitch = (event: Event) => {
+      const detail = (event as CustomEvent<TerminalSwitchDetail>).detail;
+      if (typeof detail.index === 'number') {
+        focusSessionByIndex(detail.index);
+        return;
+      }
+
+      focusSessionByOffset(detail.direction || 1);
+    };
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.ctrlKey && event.key === 'Tab') {
+        event.preventDefault();
+        focusSessionByOffset(event.shiftKey ? -1 : 1);
+        return;
+      }
+
+      if (event.altKey && /^[1-9]$/.test(event.key)) {
+        event.preventDefault();
+        focusSessionByIndex(Number(event.key) - 1);
+      }
+    };
+
+    window.addEventListener('terminal-switch', onTerminalSwitch);
+    window.addEventListener('keydown', onKeyDown);
+
+    return () => {
+      window.removeEventListener('terminal-switch', onTerminalSwitch);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [focusSessionByIndex, focusSessionByOffset]);
 
   const createSession = useCallback(async () => {
     const session = await window.terminalAPI.createTerminal({
@@ -205,6 +269,20 @@ export function App() {
           </div>
 
           <div className="toolbar-actions" aria-label="Disposition">
+            <button
+              disabled={sessions.length < 2}
+              onClick={() => focusSessionByOffset(-1)}
+              title="Terminal precedent"
+            >
+              <ChevronLeft size={17} />
+            </button>
+            <button
+              disabled={sessions.length < 2}
+              onClick={() => focusSessionByOffset(1)}
+              title="Terminal suivant"
+            >
+              <ChevronRight size={17} />
+            </button>
             <button className={layout === 1 ? 'is-selected' : ''} onClick={() => setLayout(1)} title="Focus">
               <Maximize2 size={17} />
             </button>
