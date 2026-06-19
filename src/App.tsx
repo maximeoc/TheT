@@ -10,10 +10,30 @@ const DEFAULT_RESIZE: ResizeState = {
 };
 
 const STARTUP_SETTINGS_KEY = 'multiterminal.startupSettings';
+const STARTUP_SETTINGS_VERSION_KEY = 'multiterminal.startupSettings.version';
+const STARTUP_SETTINGS_VERSION = '2';
 const DEFAULT_STARTUP_SETTINGS: StartupSettings = {
   shell: 'powershell',
   command: '',
-  terminalCount: 1
+  terminalCount: 4,
+  terminals: [
+    {
+      title: 'MultiTerminal',
+      cwd: 'C:\\Users\\Admin\\multiterminal'
+    },
+    {
+      title: 'voiceNik',
+      cwd: 'C:\\Users\\Admin\\Documents\\voiceNik'
+    },
+    {
+      title: 'Horizon',
+      cwd: 'C:\\Users\\Admin\\Documents\\Bot_To_Become_RichAsFuck\\dark-matter-company\\Horizon'
+    },
+    {
+      title: 'TradingAgents',
+      cwd: 'C:\\Users\\Admin\\Documents\\Bot_To_Become_RichAsFuck\\dark-matter-company\\TradingAgents'
+    }
+  ]
 };
 
 type TerminalSwitchDetail = {
@@ -23,16 +43,22 @@ type TerminalSwitchDetail = {
 
 function readStartupSettings(): StartupSettings {
   try {
+    const savedVersion = window.localStorage.getItem(STARTUP_SETTINGS_VERSION_KEY);
     const saved = window.localStorage.getItem(STARTUP_SETTINGS_KEY);
-    if (!saved) {
+    if (!saved || savedVersion !== STARTUP_SETTINGS_VERSION) {
       return DEFAULT_STARTUP_SETTINGS;
     }
 
     const parsed = JSON.parse(saved) as Partial<StartupSettings>;
+    const terminals = Array.isArray(parsed.terminals) ? parsed.terminals : DEFAULT_STARTUP_SETTINGS.terminals;
+
     return {
       shell: parsed.shell || DEFAULT_STARTUP_SETTINGS.shell,
       command: parsed.command || '',
-      terminalCount: Math.min(4, Math.max(0, Number(parsed.terminalCount ?? 1)))
+      terminalCount: Math.min(4, Math.max(0, Number(parsed.terminalCount ?? DEFAULT_STARTUP_SETTINGS.terminalCount))),
+      terminals: terminals
+        .filter((terminal) => terminal && typeof terminal.cwd === 'string' && typeof terminal.title === 'string')
+        .slice(0, 4)
     };
   } catch {
     return DEFAULT_STARTUP_SETTINGS;
@@ -61,6 +87,7 @@ export function App() {
 
   useEffect(() => {
     window.localStorage.setItem(STARTUP_SETTINGS_KEY, JSON.stringify(startupSettings));
+    window.localStorage.setItem(STARTUP_SETTINGS_VERSION_KEY, STARTUP_SETTINGS_VERSION);
   }, [startupSettings]);
 
   useEffect(() => {
@@ -86,17 +113,19 @@ export function App() {
   const focusSessionByOffset = useCallback(
     (offset: number) => {
       setActiveId((current) => {
-        if (sessions.length === 0) {
+        const focusableSessions = layout === 1 ? sessions : sessions.slice(0, layout);
+
+        if (focusableSessions.length === 0) {
           return null;
         }
 
-        const currentIndex = sessions.findIndex((session) => session.id === current);
+        const currentIndex = focusableSessions.findIndex((session) => session.id === current);
         const baseIndex = currentIndex >= 0 ? currentIndex : 0;
-        const nextIndex = (baseIndex + offset + sessions.length) % sessions.length;
-        return sessions[nextIndex].id;
+        const nextIndex = (baseIndex + offset + focusableSessions.length) % focusableSessions.length;
+        return focusableSessions[nextIndex].id;
       });
     },
-    [sessions]
+    [layout, sessions]
   );
 
   const focusSessionByIndex = useCallback(
@@ -174,8 +203,11 @@ export function App() {
 
       const createdSessions: TerminalSession[] = [];
       for (let index = 0; index < requestedCount; index += 1) {
+        const startupTerminal = startupSettings.terminals[index];
         const session = await window.terminalAPI.createTerminal({
           shell: startupSettings.shell,
+          title: startupTerminal?.title,
+          cwd: startupTerminal?.cwd,
           initialCommand: startupSettings.command
         });
         createdSessions.push(session);
@@ -236,9 +268,11 @@ export function App() {
       return [];
     }
 
-    const active = sessions.find((session) => session.id === activeId) || sessions[0];
-    const others = sessions.filter((session) => session.id !== active.id);
-    return [active, ...others].slice(0, layout);
+    if (layout === 1) {
+      return [sessions.find((session) => session.id === activeId) || sessions[0]];
+    }
+
+    return sessions.slice(0, layout);
   }, [activeId, layout, sessions]);
 
   const runningCount = sessions.filter((session) => session.status === 'running').length;

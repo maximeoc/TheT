@@ -418,13 +418,89 @@ button {
 }
 
 .terminal-pane {
+  position: relative;
   display: grid;
   grid-template-rows: 36px 1fr;
 }
 
 .terminal-pane.is-active {
-  border-color: #9be27d;
-  box-shadow: 0 0 0 1px rgba(155, 226, 125, 0.24);
+  border-color: rgba(155, 226, 125, 0.82);
+  box-shadow:
+    0 0 0 1px rgba(155, 226, 125, 0.62),
+    0 0 18px rgba(155, 226, 125, 0.5),
+    0 0 34px rgba(89, 217, 217, 0.34),
+    0 0 52px rgba(199, 146, 234, 0.2);
+}
+
+.terminal-pane.is-active::before,
+.terminal-pane.is-active::after {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  content: "";
+  border-radius: inherit;
+}
+
+.terminal-pane.is-active::before {
+  padding: 3px;
+  background: conic-gradient(
+    from var(--active-border-angle, 0deg),
+    #d7ff70,
+    #59ffd6,
+    #4da3ff,
+    #ff66f5,
+    #ffd166,
+    #d7ff70
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  filter: drop-shadow(0 0 8px rgba(155, 226, 125, 0.86)) drop-shadow(0 0 15px rgba(89, 217, 217, 0.48));
+  animation: active-border-flow 1.75s linear infinite;
+}
+
+.terminal-pane.is-active::after {
+  inset: 3px;
+  border: 1px solid rgba(215, 255, 112, 0.74);
+  background:
+    linear-gradient(90deg, rgba(155, 226, 125, 0.1), transparent 18%, transparent 82%, rgba(89, 217, 217, 0.1)),
+    linear-gradient(180deg, rgba(215, 255, 112, 0.08), transparent 28%);
+  box-shadow:
+    0 0 14px rgba(215, 255, 112, 0.78),
+    0 0 28px rgba(89, 217, 217, 0.42),
+    0 0 42px rgba(255, 102, 245, 0.18),
+    inset 0 0 18px rgba(155, 226, 125, 0.22),
+    inset 0 0 34px rgba(89, 217, 217, 0.12);
+  opacity: 1;
+  animation: active-border-pulse 1.35s ease-in-out infinite alternate;
+}
+
+@property --active-border-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes active-border-flow {
+  to {
+    --active-border-angle: 360deg;
+  }
+}
+
+@keyframes active-border-pulse {
+  from {
+    opacity: 0.72;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
 .terminal-pane-header {

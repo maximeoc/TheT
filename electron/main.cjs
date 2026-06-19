@@ -2,7 +2,7 @@ const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
-const { spawn } = require('node:child_process');
+const { execFileSync, spawn } = require('node:child_process');
 
 let pty = null;
 try {
@@ -13,6 +13,43 @@ try {
 
 const sessions = new Map();
 let mainWindow;
+const isDevServerMode = process.argv.includes('--dev');
+const RUN_ENTRY_NAME = 'MultiTerminal';
+const RUN_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
+
+function windowsStartupCommand() {
+  return `"${process.execPath}" "${app.getAppPath()}"`;
+}
+
+function getWindowsRunEntry() {
+  try {
+    const output = execFileSync('reg', ['query', RUN_KEY, '/v', RUN_ENTRY_NAME], {
+      encoding: 'utf8',
+      windowsHide: true
+    });
+    const match = output.match(new RegExp(`^\\s*${RUN_ENTRY_NAME}\\s+REG_\\w+\\s+(.+)$`, 'm'));
+    return match ? match[1].trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+function setWindowsRunEntry(enabled) {
+  if (enabled) {
+    execFileSync('reg', ['add', RUN_KEY, '/v', RUN_ENTRY_NAME, '/t', 'REG_SZ', '/d', windowsStartupCommand(), '/f'], {
+      windowsHide: true
+    });
+    return;
+  }
+
+  try {
+    execFileSync('reg', ['delete', RUN_KEY, '/v', RUN_ENTRY_NAME, '/f'], {
+      windowsHide: true
+    });
+  } catch {
+    // The entry is already absent.
+  }
+}
 
 function loginItemOptions(openAtLogin) {
   const options = {
@@ -29,10 +66,19 @@ function loginItemOptions(openAtLogin) {
 }
 
 function getLaunchAtLogin() {
+  if (process.platform === 'win32' && !app.isPackaged) {
+    return getWindowsRunEntry() === windowsStartupCommand();
+  }
+
   return app.getLoginItemSettings(loginItemOptions(false)).openAtLogin;
 }
 
 function setLaunchAtLogin(enabled) {
+  if (process.platform === 'win32' && !app.isPackaged) {
+    setWindowsRunEntry(Boolean(enabled));
+    return getLaunchAtLogin();
+  }
+
   app.setLoginItemSettings(loginItemOptions(Boolean(enabled)));
   return getLaunchAtLogin();
 }
@@ -146,7 +192,7 @@ function createTerminal(options = {}) {
 
   const session = {
     id,
-    title: `${profile.label} ${sessions.size + 1}`,
+    title: typeof options.title === 'string' && options.title.trim() ? options.title.trim() : `${profile.label} ${sessions.size + 1}`,
     shell: profile.label,
     cwd,
     status: 'running',
@@ -198,7 +244,7 @@ function createWindow() {
     }
   });
 
-  if (!app.isPackaged) {
+  if (isDevServerMode) {
     mainWindow.loadURL('http://127.0.0.1:5173');
   } else {
     mainWindow.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));

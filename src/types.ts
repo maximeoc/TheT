@@ -27,6 +27,10 @@ export type StartupSettings = {
   shell: ShellId;
   command: string;
   terminalCount: number;
+  terminals: Array<{
+    title: string;
+    cwd: string;
+  }>;
 };
 
 export type TerminalAPI = {
@@ -34,6 +38,8 @@ export type TerminalAPI = {
   setLaunchAtLogin: (enabled: boolean) => Promise<boolean>;
   createTerminal: (options: {
     shell: ShellId;
+    title?: string;
+    cwd?: string;
     cols?: number;
     rows?: number;
     initialCommand?: string;
