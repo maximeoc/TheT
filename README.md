@@ -6,7 +6,7 @@ Application de bureau Electron pour piloter plusieurs terminaux cote a cote.
 
 - Creation de sessions PowerShell, CMD, WSL ou Git Bash.
 - Sidebar d'administration avec etats des terminaux.
-- Grille 1, 2 ou 4 panneaux.
+- Grille 1, 2, 4 ou 5 panneaux.
 - Resize manuel des panneaux avec separateurs.
 - Ajustement automatique de la taille reelle du pseudo-terminal.
 

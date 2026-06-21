@@ -1,6 +1,6 @@
 export type ShellId = 'powershell' | 'cmd' | 'wsl' | 'gitbash';
 export type SessionStatus = 'running' | 'exited';
-export type LayoutMode = 1 | 2 | 4;
+export type LayoutMode = 1 | 2 | 4 | 5;
 
 export type TerminalSession = {
   id: string;
@@ -48,6 +48,8 @@ export type TerminalAPI = {
   killTerminal: (id: string) => Promise<TerminalSession | null>;
   write: (id: string, data: string) => void;
   resize: (id: string, cols: number, rows: number) => void;
+  readClipboardText: () => string;
+  writeClipboardText: (text: string) => void;
   onData: (callback: (payload: TerminalDataPayload) => void) => () => void;
   onExit: (callback: (session: TerminalSession) => void) => () => void;
   onCreated: (callback: (session: TerminalSession) => void) => () => void;

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Columns2, Grid2X2, Maximize2, Plus, SquareTerminal } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Columns2, Grid2X2, Grid3X3, Maximize2, Plus, SquareTerminal } from 'lucide-react';
 import { Sidebar } from './components/Sidebar';
 import { TerminalGrid } from './components/TerminalGrid';
 import type { LayoutMode, ResizeState, StartupSettings, TerminalDataPayload, TerminalSession } from './types';
@@ -12,6 +12,7 @@ const DEFAULT_RESIZE: ResizeState = {
 const STARTUP_SETTINGS_KEY = 'multiterminal.startupSettings';
 const STARTUP_SETTINGS_VERSION_KEY = 'multiterminal.startupSettings.version';
 const STARTUP_SETTINGS_VERSION = '2';
+const MAX_STARTUP_TERMINALS = 12;
 const DEFAULT_STARTUP_SETTINGS: StartupSettings = {
   shell: 'powershell',
   command: '',
@@ -36,6 +37,10 @@ const DEFAULT_STARTUP_SETTINGS: StartupSettings = {
   ]
 };
 
+function clampTerminalCount(value: unknown) {
+  return Math.min(MAX_STARTUP_TERMINALS, Math.max(0, Number(value) || 0));
+}
+
 type TerminalSwitchDetail = {
   direction?: number;
   index?: number;
@@ -55,10 +60,10 @@ function readStartupSettings(): StartupSettings {
     return {
       shell: parsed.shell || DEFAULT_STARTUP_SETTINGS.shell,
       command: parsed.command || '',
-      terminalCount: Math.min(4, Math.max(0, Number(parsed.terminalCount ?? DEFAULT_STARTUP_SETTINGS.terminalCount))),
+      terminalCount: clampTerminalCount(parsed.terminalCount ?? DEFAULT_STARTUP_SETTINGS.terminalCount),
       terminals: terminals
         .filter((terminal) => terminal && typeof terminal.cwd === 'string' && typeof terminal.title === 'string')
-        .slice(0, 4)
+        .slice(0, MAX_STARTUP_TERMINALS)
     };
   } catch {
     return DEFAULT_STARTUP_SETTINGS;
@@ -70,7 +75,7 @@ export function App() {
   const [launchAtLogin, setLaunchAtLogin] = useState(false);
   const [sessions, setSessions] = useState<TerminalSession[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [layout, setLayout] = useState<LayoutMode>(4);
+  const [layout, setLayout] = useState<LayoutMode>(startupSettings.terminalCount >= 5 ? 5 : 4);
   const [resize, setResize] = useState<ResizeState>(DEFAULT_RESIZE);
   const [buffers, setBuffers] = useState<Record<string, string>>({});
 
@@ -113,19 +118,17 @@ export function App() {
   const focusSessionByOffset = useCallback(
     (offset: number) => {
       setActiveId((current) => {
-        const focusableSessions = layout === 1 ? sessions : sessions.slice(0, layout);
-
-        if (focusableSessions.length === 0) {
+        if (sessions.length === 0) {
           return null;
         }
 
-        const currentIndex = focusableSessions.findIndex((session) => session.id === current);
+        const currentIndex = sessions.findIndex((session) => session.id === current);
         const baseIndex = currentIndex >= 0 ? currentIndex : 0;
-        const nextIndex = (baseIndex + offset + focusableSessions.length) % focusableSessions.length;
-        return focusableSessions[nextIndex].id;
+        const nextIndex = (baseIndex + offset + sessions.length) % sessions.length;
+        return sessions[nextIndex].id;
       });
     },
-    [layout, sessions]
+    [sessions]
   );
 
   const focusSessionByIndex = useCallback(
@@ -178,7 +181,8 @@ export function App() {
     });
     upsertSession(session);
     setActiveId(session.id);
-  }, [startupSettings.command, startupSettings.shell, upsertSession]);
+    setLayout((current) => (current === 4 && sessions.length + 1 >= 5 ? 5 : current));
+  }, [sessions.length, startupSettings.command, startupSettings.shell, upsertSession]);
 
   useEffect(() => {
     let mounted = true;
@@ -191,6 +195,7 @@ export function App() {
       if (existing.length > 0) {
         setSessions(existing);
         setActiveId(existing[0].id);
+        setLayout((current) => (current === 4 && existing.length >= 5 ? 5 : current));
         return;
       }
 
@@ -216,6 +221,7 @@ export function App() {
       if (mounted) {
         setSessions(createdSessions);
         setActiveId(createdSessions[0]?.id || null);
+        setLayout((current) => (current === 4 && createdSessions.length >= 5 ? 5 : current));
       }
     });
 
@@ -272,6 +278,11 @@ export function App() {
       return [sessions.find((session) => session.id === activeId) || sessions[0]];
     }
 
+    const activeIndex = sessions.findIndex((session) => session.id === activeId);
+    if (activeIndex >= layout) {
+      return [...sessions.slice(0, layout - 1), sessions[activeIndex]];
+    }
+
     return sessions.slice(0, layout);
   }, [activeId, layout, sessions]);
 
@@ -325,6 +336,9 @@ export function App() {
             </button>
             <button className={layout === 4 ? 'is-selected' : ''} onClick={() => setLayout(4)} title="Quatre panneaux">
               <Grid2X2 size={17} />
+            </button>
+            <button className={layout === 5 ? 'is-selected' : ''} onClick={() => setLayout(5)} title="Cinq panneaux">
+              <Grid3X3 size={17} />
             </button>
             <button className="primary-action" onClick={createSession}>
               <Plus size={17} />

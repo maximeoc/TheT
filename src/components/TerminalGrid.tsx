@@ -31,7 +31,7 @@ export function TerminalGrid({
   onFocus,
   onCreate
 }: TerminalGridProps) {
-  const showColumns = layout > 1;
+  const showColumns = layout === 2 || layout === 4;
   const showRows = layout === 4;
 
   function startResize(axis: 'column' | 'row') {
@@ -68,18 +68,23 @@ export function TerminalGrid({
   const gridStyle: CSSProperties =
     layout === 1
       ? {
-          gridTemplateColumns: '1fr',
-          gridTemplateRows: '1fr'
+          gridTemplateColumns: 'minmax(0, 1fr)',
+          gridTemplateRows: 'minmax(0, 1fr)'
         }
       : layout === 2
         ? {
-            gridTemplateColumns: `${resize.colSplit}% 1fr`,
-            gridTemplateRows: '1fr'
+            gridTemplateColumns: `${resize.colSplit}% minmax(0, 1fr)`,
+            gridTemplateRows: 'minmax(0, 1fr)'
           }
-        : {
-            gridTemplateColumns: `${resize.colSplit}% 1fr`,
-            gridTemplateRows: `${resize.rowSplit}% 1fr`
-          };
+        : layout === 4
+          ? {
+              gridTemplateColumns: `${resize.colSplit}% minmax(0, 1fr)`,
+              gridTemplateRows: `${resize.rowSplit}% minmax(0, 1fr)`
+            }
+          : {
+              gridTemplateColumns: 'minmax(0, 1.25fr) repeat(2, minmax(0, 1fr))',
+              gridTemplateRows: 'repeat(2, minmax(0, 1fr))'
+            };
 
   const panelSlots = Array.from({ length: layout }, (_, index) => sessions[index] || null);
 

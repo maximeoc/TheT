@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { clipboard, contextBridge, ipcRenderer } = require('electron');
 
 function on(channel, callback) {
   const listener = (_event, payload) => callback(payload);
@@ -14,6 +14,8 @@ contextBridge.exposeInMainWorld('terminalAPI', {
   killTerminal: (id) => ipcRenderer.invoke('terminal:kill', id),
   write: (id, data) => ipcRenderer.send('terminal:write', { id, data }),
   resize: (id, cols, rows) => ipcRenderer.send('terminal:resize', { id, cols, rows }),
+  readClipboardText: () => clipboard.readText(),
+  writeClipboardText: (text) => clipboard.writeText(text),
   onData: (callback) => on('terminal:data', callback),
   onExit: (callback) => on('terminal:exit', callback),
   onCreated: (callback) => on('terminal:created', callback)

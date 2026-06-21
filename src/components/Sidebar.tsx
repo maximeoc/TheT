@@ -20,6 +20,7 @@ const shellOptions: Array<{ id: ShellId; label: string }> = [
   { id: 'wsl', label: 'WSL' },
   { id: 'gitbash', label: 'Git Bash' }
 ];
+const MAX_STARTUP_TERMINALS = 12;
 
 export function Sidebar({
   sessions,
@@ -70,6 +71,7 @@ export function Sidebar({
           <div className="terminal-count-stepper">
             <button
               title="Moins de terminaux au lancement"
+              disabled={startupSettings.terminalCount <= 0}
               onClick={() => updateStartup({ terminalCount: Math.max(0, startupSettings.terminalCount - 1) })}
             >
               <Minus size={14} />
@@ -77,7 +79,10 @@ export function Sidebar({
             <span>{startupSettings.terminalCount}</span>
             <button
               title="Plus de terminaux au lancement"
-              onClick={() => updateStartup({ terminalCount: Math.min(4, startupSettings.terminalCount + 1) })}
+              disabled={startupSettings.terminalCount >= MAX_STARTUP_TERMINALS}
+              onClick={() =>
+                updateStartup({ terminalCount: Math.min(MAX_STARTUP_TERMINALS, startupSettings.terminalCount + 1) })
+              }
             >
               <Plus size={14} />
             </button>
